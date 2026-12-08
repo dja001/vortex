@@ -201,6 +201,10 @@ ln -s "$PWD/vortex/bin/vortex" ~/bin/vortex   # any directory on your PATH
 vortex start path/to/paper.tex
 ```
 
+or just `vortex` in the document's directory: it opens the project's main file,
+or the only `.tex` file there; with several, it lists them and proposes one
+that has a `\documentclass`.
+
 The first start creates `path/to/.vortex/` with a `config` and a `project.md`
 template. Fill in `project.md` with a few lines about the document, then
 write `%CLAUDE` comments and type `:vb`.
@@ -227,6 +231,7 @@ In the shell (`vortex -h`):
 | Command | What it does |
 |---|---|
 | `vortex start file.tex` | open the session (creates `.vortex/` if needed) |
+| `vortex` | same, on the `.tex` file in the current directory (asks which if there are several) |
 | `vortex init file.tex` | only create `.vortex/` |
 | `vortex batch` | same as `:vb` (`--replace` replaces a batch still in progress) |
 | `vortex status` / `log` / `abort` | as in vim |

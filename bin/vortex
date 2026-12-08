@@ -417,7 +417,59 @@ def find_project(arg=None):
     raise VortexError("not in a vortex project (no .vortex/config found)")
 
 
+def pick_texfile():
+    """The .tex file to open when none is named: the project's main file,
+    the only .tex file in the current directory, or one the user picks."""
+    cwd = Path.cwd()
+    cfg = cwd / '.vortex' / 'config'
+    if cfg.exists():
+        c = configparser.ConfigParser()
+        c.read(cfg)
+        main = c['vortex'].get('main', '') if 'vortex' in c else ''
+        if main and (cwd / main).exists():
+            return str(cwd / main)
+    texs = sorted(cwd.glob('*.tex'))
+    if not texs:
+        raise VortexError(f"no .tex file in {cwd} (usage: vortex start "
+                          "file.tex)")
+    if len(texs) == 1:
+        return str(texs[0])
+
+    # propose a file with \documentclass (a main file, not an \input one)
+    def is_main(t):
+        try:
+            return re.search(r'^\s*\\documentclass', t.read_text(
+                errors='replace'), re.M) is not None
+        except OSError:
+            return False
+    mains = [t for t in texs if is_main(t)]
+    default = (mains or texs)[0]
+    if not sys.stdin.isatty():
+        raise VortexError(f"several .tex files in {cwd}; name one: "
+                          "vortex start file.tex")
+    print(f"vortex: several .tex files in {cwd}:")
+    for i, t in enumerate(texs, 1):
+        mark = '*' if t == default else ' '
+        print(f"  {mark}{i}) {t.name}")
+    while True:
+        try:
+            ans = input(f"open which? [{texs.index(default) + 1}] ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            raise VortexError("nothing opened")
+        if not ans:
+            return str(default)
+        if ans.isdigit() and 1 <= int(ans) <= len(texs):
+            return str(texs[int(ans) - 1])
+        named = [t for t in texs if ans in (t.name, t.stem)]
+        if named:
+            return str(named[0])
+        print(f"  enter a number from 1 to {len(texs)}")
+
+
 def cmd_init(args):
+    if args.texfile is None:
+        args.texfile = pick_texfile()
     tex = Path(args.texfile).resolve()
     if not tex.exists():
         raise VortexError(f"{tex} not found")
@@ -846,7 +898,7 @@ def cmd_log(args):
 def main():
     ap = argparse.ArgumentParser(prog='vortex', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest='cmd', required=True)
+    sub = ap.add_subparsers(dest='cmd')
 
     def add(name, func, help_, project=True):
         sp = sub.add_parser(name, help=help_)
@@ -857,9 +909,10 @@ def main():
 
     add('init', cmd_init, 'set up .vortex/ next to a tex file',
         project=False).add_argument('texfile')
-    add('start', cmd_start, 'open the vim + Claude + latexmk session',
-        project=False).add_argument('texfile')
-    add('batch', cmd_batch, 'send the %CLAUDE comments to Claude') \
+    add('start', cmd_start, 'open the vim + Claude + latexmk session '
+        '(vortex alone: start on the .tex file here)',
+        project=False).add_argument('texfile', nargs='?')
+    add('batch', cmd_batch, 'send the %%CLAUDE comments to Claude') \
         .add_argument('--replace', action='store_true',
                       help='replace a batch still in progress')
     sp = add('check', cmd_check, "regenerate figures and compile Claude's copy")
@@ -875,7 +928,8 @@ def main():
         '-n', type=int, default=30)
     add('idle', cmd_idle, argparse.SUPPRESS)
     add('_latexmk', cmd_latexmk, argparse.SUPPRESS)
-    args = ap.parse_args()
+    # vortex alone: start on the .tex file in the current directory
+    args = ap.parse_args(sys.argv[1:] or ['start'])
     try:
         rc = args.func(args)
     except VortexError as e:
