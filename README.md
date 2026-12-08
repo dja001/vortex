@@ -264,6 +264,13 @@ figures = make figures
 figure_inputs = code
 ```
 
+If the wrong PDF viewer opens with `viewer` left empty, check what `xdg-open`
+picks: `xdg-mime query default application/pdf`. It can differ from what your
+file browser uses, for example when the system default isn't installed or
+`XDG_CURRENT_DESKTOP` is unset in the terminal. Fix it with, e.g.,
+`xdg-mime default okularApplication_pdf.desktop application/pdf`, or set
+`viewer` directly.
+
 ## What Claude is allowed to do
 
 Each batch runs Claude Code inside its worktree in **auto** permission mode,
