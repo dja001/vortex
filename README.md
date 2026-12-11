@@ -224,7 +224,7 @@ In vim:
 | `:nok`, `:NewOkularWindow` | open an extra viewer window on the PDF |
 | `Ctrl-w w` / `W` / `j` / `k` | move between vim windows and the Claude pane |
 | `Alt-Right` / `Alt-Left` | switch to the latexmk window and back |
-| `:wq` (last window) | close the whole session |
+| `:wq` (last window) | close the whole session (asks first if Claude is waiting for a program running in a shell) |
 
 In the shell (`vortex -h`):
 
@@ -302,7 +302,8 @@ context/*.md        context modules for Claude
 - Merges are line-based. Keeping one sentence per line (as `latex.md` asks)
   keeps conflicts rare.
 - Quitting vim during a batch stops Claude. Its unfinished work stays in the
-  worktree until the next batch resets it.
+  worktree until the next batch resets it. vortex only asks for confirmation
+  while Claude is running a shell command, not while it is thinking or editing.
 - Your global `~/.claude/CLAUDE.md` is still loaded by Claude Code.
 
 ## License

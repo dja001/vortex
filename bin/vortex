@@ -866,6 +866,52 @@ def cmd_status(args):
         print("context of last batch: " + ', '.join(st['context']))
 
 
+def running_shells(p):
+    """List (seconds, command) for the shell commands Claude is running."""
+    pane = p.state().get('pane')
+    if not (pane and tmux_has(pane)):
+        return []
+    pane_pid = int(tmux('display-message', '-p', '-t', pane, '#{pane_pid}'))
+    procs = {}
+    for line in run(['ps', '-ww', '-eo', 'pid=,ppid=,etimes=,args=']
+                    ).stdout.splitlines():
+        pid, ppid, secs, cmd = line.split(None, 3)
+        procs[int(pid)] = int(ppid), int(secs), cmd
+
+    def is_shell(pid):
+        # how Claude Code starts its shells; its other children (MCP
+        # servers, ...) are not programs it is waiting for
+        return pid in procs and '/shell-snapshots/snapshot-' in procs[pid][2]
+
+    def in_pane(pid):
+        while pid in procs and pid != pane_pid:
+            pid = procs[pid][0]
+        return pid == pane_pid
+
+    found = []
+    for pid, (ppid, secs, cmd) in procs.items():
+        # a subshell has the same command line as its parent: list it once
+        if not is_shell(pid) or is_shell(ppid) or not in_pane(pid):
+            continue
+        m = re.search(r'&& eval (.*?)(?: < /dev/null)? && pwd -P >', cmd)
+        try:
+            cmd = ' '.join(shlex.split(m[1])) if m else 'shell command'
+        except ValueError:
+            cmd = m[1]
+        # the directory it starts in says little and is often long
+        cmd = re.sub(r'^cd \S+ ?(?:&&|;) ', '', ' '.join(cmd.split()))
+        found.append((secs, cmd))
+    return sorted(found, reverse=True)
+
+
+def cmd_running(args):
+    """Used by vim to warn before quitting."""
+    now = time.time()
+    for secs, cmd in running_shells(find_project(args.project)):
+        print(f"{ago(now - secs)}: "
+              f"{cmd if len(cmd) <= 100 else cmd[:97] + '...'}")
+
+
 def cmd_idle(args):
     p = find_project(args.project)
     try:
@@ -928,6 +974,7 @@ def main():
         '-n', type=int, default=30)
     add('idle', cmd_idle, argparse.SUPPRESS)
     add('_latexmk', cmd_latexmk, argparse.SUPPRESS)
+    add('_running', cmd_running, argparse.SUPPRESS)
     # vortex alone: start on the .tex file in the current directory
     args = ap.parse_args(sys.argv[1:] or ['start'])
     try:

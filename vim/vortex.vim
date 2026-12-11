@@ -209,9 +209,40 @@ endfunction
 command! NewOkularWindow call <SID>NewOkular()
 cnoreabbrev <expr> nok getcmdtype() ==# ':' && getcmdline() ==# 'nok' ? 'NewOkularWindow' : 'nok'
 
+" Quitting vim closes the session and stops Claude: ask first if Claude is
+" waiting for a program running in a shell. Vim has no way to refuse to quit
+" from an autocommand, but it gives up when the window being closed is gone,
+" so replace the window with an identical one.
+function! s:ConfirmQuit() abort
+  let running = systemlist(shellescape(g:vortex_bin) . ' _running --project '
+        \ . shellescape(s:docdir) . ' 2>/dev/null')
+  if v:shell_error || empty(running)
+    return
+  endif
+  if confirm("vortex: Claude is waiting for a program running in a shell:\n  "
+        \ . join(running, "\n  ") . "\nQuit anyway and stop it?",
+        \ "&Yes\n&No", 2, 'Warning') == 1
+    return
+  endif
+  let old = win_getid()
+  let view = winsaveview()
+  let sizes = winrestcmd()
+  noautocmd aboveleft split
+  call winrestview(view)
+  execute 'noautocmd' win_id2win(old) . 'close!'
+  execute sizes
+endfunction
+
+" :wqa and :xa do not trigger ExitPre in vim 8.2, :qa does
+for s:cmd in ['wqa', 'wqall', 'xa', 'xall']
+  execute printf("cnoreabbrev <expr> %s getcmdtype() ==# ':' && getcmdline() ==# '%s' ? 'wa<bar>qa' : '%s'",
+        \ s:cmd, s:cmd, s:cmd)
+endfor
+
 let s:timer = timer_start(200, function('s:Poll'), {'repeat': -1})
 
 augroup vortex
   autocmd!
+  autocmd ExitPre * call s:ConfirmQuit()
   autocmd VimLeave * call delete(s:pidfile)
 augroup END
