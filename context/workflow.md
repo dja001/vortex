@@ -12,6 +12,9 @@ only through `vortex submit`.
    Batch facts with enough surrounding text to understand it. Read other parts
    of the document only when a comment needs them.
 2. Address every comment, in your worktree copy only.
+   - Edit the document files with the Edit tool, never with a script or
+     `sed -i` in Bash: auto mode often blocks scripted edits, which stops the
+     batch. Run `vortex check` and `vortex submit` as separate commands.
    - Once a comment is addressed, delete it (the comment only, or the whole
      line if the line holds nothing else). Git history keeps the record.
    - If a comment is ambiguous, or you think it would make the text worse,
